@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { get as httpGet } from 'node:http';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { get as httpsGet } from 'node:https';
