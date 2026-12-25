@@ -83,8 +83,8 @@ export class RedditSavesSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Inclure le texte des posts')
-      .setDesc('Sinon, seule une note avec les métadonnées et les liens est créée.')
+      .setName('Inclure le texte et les médias des posts')
+      .setDesc('Texte, images et GIF sont intégrés ; les médias Reddit sont téléchargés dans assets/<post-id>.')
       .addToggle((t) =>
         t.setValue(this.plugin.settings.includeSelftext).onChange(async (v) => {
           this.plugin.settings.includeSelftext = v;
@@ -93,7 +93,7 @@ export class RedditSavesSettingTab extends PluginSettingTab {
       );
 
     const statusEl = containerEl.createEl('p', {
-      text: 'Le test vérifie le cookie, le compte authentifié, la correspondance du pseudo et l’accès à la liste saved. Aucun post ne sera créé.',
+      text: 'Le test vérifie le cookie, le compte authentifié, la correspondance du pseudo, la liste saved et les contenus détectés. Aucun post ne sera créé et aucun média ne sera téléchargé.',
     });
     statusEl.style.whiteSpace = 'pre-wrap';
     const run = async (pending: string, action: () => Promise<string>): Promise<void> => {

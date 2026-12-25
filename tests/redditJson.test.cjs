@@ -37,4 +37,56 @@ assert.strictEqual(empty.posts.length, 0);
 assert.strictEqual(empty.after, null);
 assert.throws(() => parseSavedListing('{"data":{}}'), /children absent/);
 
+const gallery = parseSavedListing(fs.readFileSync(path.join(__dirname, 'fixture-gallery.json'), 'utf8'));
+assert.strictEqual(gallery.posts.length, 1);
+const galleryPost = gallery.posts[0];
+assert.strictEqual(galleryPost.isSelf, false);
+assert.strictEqual(galleryPost.media.length, 2);
+assert.strictEqual(galleryPost.media[0].id, 'img1');
+assert.strictEqual(galleryPost.media[0].kind, 'image');
+assert.strictEqual(galleryPost.media[0].caption, 'Première image');
+assert.ok(galleryPost.media[0].url.includes('&format=pjpg'));
+assert.ok(!galleryPost.media[0].url.includes('&amp;'));
+assert.strictEqual(galleryPost.media[1].id, 'gif1');
+assert.strictEqual(galleryPost.media[1].kind, 'gif');
+assert.strictEqual(galleryPost.media[1].url, 'https://preview.redd.it/gif1.gif?s=def');
+
+const directImage = parseSavedListing(JSON.stringify({
+  data: {
+    after: null,
+    children: [{
+      kind: 't3',
+      data: {
+        id: 'image1',
+        name: 't3_image1',
+        title: 'Direct image',
+        post_hint: 'image',
+        url: 'https://i.redd.it/direct.png',
+        permalink: '/r/pics/comments/image1/direct/',
+      },
+    }],
+  },
+}));
+assert.strictEqual(directImage.posts[0].media.length, 1);
+assert.strictEqual(directImage.posts[0].media[0].url, 'https://i.redd.it/direct.png');
+assert.strictEqual(directImage.posts[0].media[0].mimeType, 'image/png');
+
+const htmlText = parseSavedListing(JSON.stringify({
+  data: {
+    after: null,
+    children: [{
+      kind: 't3',
+      data: {
+        id: 'text1',
+        name: 't3_text1',
+        title: 'HTML text',
+        selftext: '',
+        selftext_html: '&lt;p&gt;Hello &lt;strong&gt;world&lt;/strong&gt;&lt;/p&gt;',
+        permalink: '/r/test/comments/text1/html/',
+      },
+    }],
+  },
+}));
+assert.strictEqual(htmlText.posts[0].selftext, 'Hello world');
+
 console.log('Tests JSON Reddit : OK');

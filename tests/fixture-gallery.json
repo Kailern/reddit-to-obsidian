@@ -1,0 +1,51 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": null,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "gallery1",
+          "name": "t3_gallery1",
+          "title": "Something is wrong OC",
+          "subreddit": "comics",
+          "author": "artist",
+          "is_self": false,
+          "is_gallery": true,
+          "permalink": "/r/comics/comments/gallery1/something_is_wrong_oc/",
+          "url": "https://www.reddit.com/gallery/gallery1",
+          "gallery_data": {
+            "items": [
+              { "media_id": "img1", "caption": "Première image" },
+              { "media_id": "gif1" }
+            ]
+          },
+          "media_metadata": {
+            "img1": {
+              "status": "valid",
+              "e": "Image",
+              "m": "image/jpg",
+              "s": {
+                "u": "https://preview.redd.it/img1.jpg?width=1200&amp;format=pjpg&amp;auto=webp&amp;s=abc"
+              },
+              "p": [
+                { "x": 108, "y": 81, "u": "https://preview.redd.it/img1.jpg?width=108&amp;s=small" },
+                { "x": 640, "y": 480, "u": "https://preview.redd.it/img1.jpg?width=640&amp;s=large" }
+              ]
+            },
+            "gif1": {
+              "status": "valid",
+              "e": "AnimatedImage",
+              "m": "image/gif",
+              "s": {
+                "gif": "https://preview.redd.it/gif1.gif?s=def",
+                "mp4": "https://preview.redd.it/gif1.mp4?s=def"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

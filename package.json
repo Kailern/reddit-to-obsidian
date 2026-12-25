@@ -1,12 +1,12 @@
 {
   "name": "obsidian-reddit-saves-importer",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Plugin Obsidian qui importe les posts Reddit sauvegardés en notes, rangées par subreddit (sans API Reddit).",
   "main": "main.js",
   "scripts": {
     "dev": "esbuild src/main.ts --bundle --external:obsidian --external:electron --external:node:buffer --external:node:http --external:node:https --format=cjs --target=es2020 --outfile=main.js",
     "build": "tsc -noEmit -skipLibCheck && esbuild src/main.ts --bundle --external:obsidian --external:electron --external:node:buffer --external:node:http --external:node:https --format=cjs --target=es2020 --outfile=main.js",
-    "test": "esbuild tests/entry.ts --bundle --format=cjs --platform=node --target=es2020 --outfile=dist/tests.cjs && node tests/parser.test.cjs && node tests/redditJson.test.cjs && node tests/diagnostics.test.cjs && node tests/http.test.cjs"
+    "test": "esbuild tests/entry.ts --bundle --format=cjs --platform=node --target=es2020 --outfile=dist/tests.cjs && node tests/parser.test.cjs && node tests/redditJson.test.cjs && node tests/diagnostics.test.cjs && node tests/content.test.cjs && node tests/http.test.cjs"
   },
   "license": "MIT",
   "devDependencies": {

@@ -1,8 +1,9 @@
 import { App, Notice, Plugin, TFile, TFolder, normalizePath } from 'obsidian';
-import { requestText } from './http';
+import { requestBinary, requestText } from './http';
 import type { HttpResult } from './http';
+import { appendMissingContent, contentBlocks, mediaExtension } from './content';
 import { assertSameUser, validateJsonResponse } from './diagnostics';
-import type { RedditPost } from './parser';
+import type { RedditMedia, RedditPost } from './parser';
 import { parseIdentity, parseSavedListing, RedditListing } from './redditJson';
 import {
   buildRedditCookieHeader,
@@ -35,6 +36,13 @@ interface SavedPageResult {
   listing: RedditListing;
   status: number;
   url: string;
+}
+
+interface ImportStats {
+  updated: number;
+  mediaDownloaded: number;
+  mediaFailed: number;
+  mediaErrors: string[];
 }
 
 const MAX_PAGES = 50;
@@ -140,7 +148,11 @@ export default class RedditSavesPlugin extends Plugin {
       const identity = await this.fetchIdentity(cookie);
       assertSameUser(username, identity.username);
       const saved = await this.fetchSavedPage(savedUrl(identity.username), cookie);
-      const count = saved.listing.posts.length;
+      const posts = saved.listing.posts;
+      const count = posts.length;
+      const textCount = posts.filter((post) => post.selftext.trim().length > 0).length;
+      const mediaPosts = posts.filter((post) => (post.media?.length ?? 0) > 0).length;
+      const mediaCount = posts.reduce((total, post) => total + (post.media?.length ?? 0), 0);
       const listState = count === 0
         ? 'accessible, mais aucun post sur cette page'
         : `accessible, ${count} post(s) sur cette page`;
@@ -149,6 +161,8 @@ export default class RedditSavesPlugin extends Plugin {
           'Diagnostic OK :',
           `- Compte authentifié : u/${identity.username} (correspond au réglage)`,
           `- Liste saved : ${listState} (HTTP ${saved.status})`,
+          `- Textes détectés : ${textCount} post(s) avec contenu`,
+          `- Médias détectés : ${mediaCount} fichier(s) sur ${mediaPosts} post(s)`,
           `- Pagination : ${saved.listing.after ? 'disponible' : 'fin de liste'}`,
           `- URL : ${saved.url}`,
         ].join('\n'),
@@ -159,22 +173,22 @@ export default class RedditSavesPlugin extends Plugin {
     }
   }
 
-  private async existingIds(root: string): Promise<Set<string>> {
-    const ids = new Set<string>();
+  private async existingNotes(root: string): Promise<Map<string, TFile>> {
+    const notes = new Map<string, TFile>();
     const folder = this.app.vault.getAbstractFileByPath(normalizePath(root));
-    if (!(folder instanceof TFolder)) return ids;
+    if (!(folder instanceof TFolder)) return notes;
     const visit = (current: TFolder): void => {
       for (const child of current.children) {
         if (child instanceof TFolder) {
           visit(child);
         } else if (child instanceof TFile && child.extension === 'md') {
           const id = this.app.metadataCache.getCache(child.path)?.frontmatter?.reddit_id;
-          if (typeof id === 'string' && id) ids.add(id);
+          if (typeof id === 'string' && id) notes.set(id, child);
         }
       }
     };
     visit(folder);
-    return ids;
+    return notes;
   }
 
   async importSaves(): Promise<string> {
@@ -183,7 +197,9 @@ export default class RedditSavesPlugin extends Plugin {
       const identity = await this.fetchIdentity(cookie);
       assertSameUser(username, identity.username);
       const root = normalizePath(this.settings.parentFolder.trim() || 'Reddit');
-      const knownIds = await this.existingIds(root);
+      const existingNotes = await this.existingNotes(root);
+      const knownIds = new Set(existingNotes.keys());
+      const stats: ImportStats = { updated: 0, mediaDownloaded: 0, mediaFailed: 0, mediaErrors: [] };
 
       new Notice('Import Reddit en cours…');
       let url: string | null = savedUrl(identity.username);
@@ -197,26 +213,98 @@ export default class RedditSavesPlugin extends Plugin {
         for (const post of saved.listing.posts) {
           if (knownIds.has(post.id)) {
             skipped += 1;
+            const existing = existingNotes.get(post.id);
+            if (existing) {
+              const prepared = await this.preparePost(post, root, stats);
+              if (await this.completeExistingNote(existing, prepared)) stats.updated += 1;
+            }
             continue;
           }
-          const wasCreated = await this.savePost(post, root);
-          if (wasCreated) {
-            created += 1;
-            knownIds.add(post.id);
-          } else {
-            skipped += 1;
-          }
+
+          const prepared = await this.preparePost(post, root, stats);
+          const wasCreated = await this.savePost(prepared, root);
+          if (wasCreated) created += 1;
+          else skipped += 1;
+          knownIds.add(post.id);
         }
         url = saved.listing.after ? nextSavedUrl(url, saved.listing.after) : null;
       }
 
-      const empty = created === 0 && skipped === 0 ? ' La liste saved est vide.' : '';
+      const empty = created === 0 && skipped === 0 && stats.updated === 0 ? ' La liste saved est vide.' : '';
+      const updates = stats.updated ? ` ${stats.updated} note(s) existante(s) complétée(s).` : '';
+      const media = stats.mediaDownloaded || stats.mediaFailed
+        ? ` Médias : ${stats.mediaDownloaded} téléchargé(s), ${stats.mediaFailed} échec(s).`
+        : '';
+      const mediaError = stats.mediaErrors.length ? ` Premier échec média : ${stats.mediaErrors[0]}` : '';
       return this.notify(
-        `Import Reddit terminé pour u/${identity.username} : ${created} note(s) créée(s), ${skipped} ignorée(s) (déjà importées).${empty}`,
+        `Import Reddit terminé pour u/${identity.username} : ${created} note(s) créée(s), ${skipped} ignorée(s).${updates}${media}${empty}${mediaError}`,
+        12000,
       );
     } catch (error) {
       return this.notify(`Échec de l'import Reddit : ${this.safeError(error)}`, 12000);
     }
+  }
+
+  private async preparePost(post: RedditPost, root: string, stats: ImportStats): Promise<RedditPost> {
+    if (!this.settings.includeSelftext || !post.media?.length) return post;
+    const media: RedditMedia[] = [];
+    for (const item of post.media) {
+      media.push(await this.downloadMedia(post, item, root, stats));
+    }
+    return { ...post, media };
+  }
+
+  private async downloadMedia(
+    post: RedditPost,
+    media: RedditMedia,
+    root: string,
+    stats: ImportStats,
+  ): Promise<RedditMedia> {
+    const postId = post.id.replace(/[^A-Za-z0-9_-]/g, '-');
+    const mediaId = (media.id || 'media').replace(/[^A-Za-z0-9_-]/g, '-');
+    const relativePath = `assets/${postId}/${mediaId}.${mediaExtension(media)}`;
+    const subreddit = sanitizeFolderName(post.subreddit);
+    const absolutePath = normalizePath(`${root}/${subreddit}/${relativePath}`);
+    if (this.app.vault.getAbstractFileByPath(absolutePath)) {
+      return { ...media, localPath: relativePath };
+    }
+
+    try {
+      const result = await requestBinary(media.url, {
+        timeoutMs: 30000,
+        maxRedirects: 5,
+        maxBodyBytes: 50_000_000,
+        accept: 'image/avif,image/webp,image/*,video/*,*/*;q=0.8',
+        allowCrossOriginRedirects: true,
+        allowedHosts: ['redd.it'],
+      });
+      if (result.redirectUrl) throw new Error(`Redirection média non suivie : ${result.redirectUrl}`);
+      if (result.status < 200 || result.status >= 300) {
+        throw new Error(`HTTP ${result.status} pour ${media.url}`);
+      }
+      if (!result.body.length) throw new Error(`Fichier vide pour ${media.url}`);
+
+      await ensureFolder(this.app, normalizePath(`${root}/${subreddit}/assets/${postId}`));
+      const data = new ArrayBuffer(result.body.length);
+      new Uint8Array(data).set(result.body);
+      await this.app.vault.createBinary(absolutePath, data);
+      stats.mediaDownloaded += 1;
+      return { ...media, localPath: relativePath };
+    } catch (error) {
+      stats.mediaFailed += 1;
+      if (stats.mediaErrors.length < 5) {
+        stats.mediaErrors.push(`${post.id}/${media.id} : ${this.safeError(error)}`);
+      }
+      return media;
+    }
+  }
+
+  private async completeExistingNote(file: TFile, post: RedditPost): Promise<boolean> {
+    const content = await this.app.vault.read(file);
+    const updated = appendMissingContent(content, post, this.settings.includeSelftext);
+    if (!updated || updated === content) return false;
+    await this.app.vault.modify(file, updated);
+    return true;
   }
 
   private async savePost(post: RedditPost, root: string): Promise<boolean> {
@@ -247,10 +335,8 @@ export default class RedditSavesPlugin extends Plugin {
       '---',
       '',
     ];
-    if (this.settings.includeSelftext && post.selftext) {
-      lines.push(post.selftext, '');
-    } else if (post.contentUrl && post.contentUrl !== post.permalink) {
-      lines.push(`[Contenu du post](${post.contentUrl})`, '');
+    for (const block of contentBlocks(post, this.settings.includeSelftext)) {
+      lines.push(block, '');
     }
     lines.push('---', `[Voir sur Reddit](${post.permalink})`, '');
     return lines.join('\n');
