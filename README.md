@@ -86,6 +86,7 @@ Ne colle jamais ton cookie dans une issue, une PR ou un chat. Les messages d'err
 ```
 src/main.ts        # diagnostic compte + saves, import, dédup, création des notes
 src/http.ts        # client HTTP desktop, cookie et redirections contrôlées
+src/node-shims.d.ts # déclarations Node locales, build sans @types/node
 src/diagnostics.ts # classification des erreurs HTTP, login, blocage et Content-Type
 src/redditJson.ts  # validation /api/me.json et parsing saved.json
 src/parser.ts      # types de posts et ancien parser HTML
