@@ -93,7 +93,7 @@ export class RedditSavesSettingTab extends PluginSettingTab {
       );
 
     const statusEl = containerEl.createEl('p', {
-      text: 'Commence par tester la connexion : aucun post ne sera créé pendant ce test.',
+      text: 'Le test vérifie le cookie, le compte authentifié, la correspondance du pseudo et l’accès à la liste saved. Aucun post ne sera créé.',
     });
     statusEl.style.whiteSpace = 'pre-wrap';
     const run = async (pending: string, action: () => Promise<string>): Promise<void> => {
@@ -105,7 +105,7 @@ export class RedditSavesSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Diagnostic et import')
       .addButton((button) =>
-        button.setButtonText('Tester la connexion').onClick(() => {
+        button.setButtonText('Tester compte + saves').onClick(() => {
           void run('Test de connexion en cours…', () => this.plugin.testConnection());
         }),
       )
@@ -125,10 +125,10 @@ export class RedditSavesSettingTab extends PluginSettingTab {
       'Ouvre les outils de développement (F12) → <b>Stockage</b> (Firefox) ou <b>Application</b> (Chrome) → <b>Cookies</b> → <b>old.reddit.com</b>.',
       'Dans la ligne <b>reddit_session</b>, copie uniquement la <b>valeur</b> du cookie.',
       'Colle cette valeur dans le champ ci-dessus et utilise le bouton œil pour la vérifier.',
-      'Clique sur <b>Tester la connexion</b> : tu dois voir des posts détectés avant de lancer un import.',
+      'Clique sur <b>Tester compte + saves</b> : le diagnostic doit confirmer ton pseudo et l’accès à la liste saved.',
     ].join('');
     help.createEl('p', {
-      text: "Le plugin construit lui-même le header Cookie. Les cookies token et token_v2 ne sont pas nécessaires pour lire les saves. Reddit peut néanmoins bloquer les requêtes depuis Obsidian ; dans ce cas, le diagnostic l'indiquera séparément d'un cookie expiré.",
+      text: "Le plugin construit lui-même le header Cookie. Le diagnostic vérifie d'abord le compte avec /api/me.json, puis la liste avec saved.json, sans application OAuth. Les redirections vers un autre domaine ne sont pas suivies et le cookie n'y est jamais envoyé. Les cookies token et token_v2 ne sont pas nécessaires pour cette lecture.",
     });
     help.createEl('p', {
       text: 'Limites connues : Reddit ne liste que les ~1000 derniers saves, le scraping peut casser si Reddit change son HTML. Usage personnel uniquement, à tes risques.',

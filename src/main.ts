@@ -1,13 +1,14 @@
-import { App, Notice, Plugin, TFile, TFolder, normalizePath, requestUrl } from 'obsidian';
-import { parseSavedPage, RedditPost, SavedPage } from './parser';
+import { App, Notice, Plugin, TFile, TFolder, normalizePath } from 'obsidian';
+import { requestText } from './http';
+import type { HttpResult } from './http';
+import { assertSameUser, validateJsonResponse } from './diagnostics';
+import type { RedditPost } from './parser';
+import { parseIdentity, parseSavedListing, RedditListing } from './redditJson';
 import {
-  absolutize,
   buildRedditCookieHeader,
-  decodeEntities,
   extractCookieValue,
   sanitizeFileName,
   sanitizeFolderName,
-  stripTags,
 } from './utils';
 import { RedditSavesSettingTab } from './settings';
 
@@ -30,10 +31,10 @@ interface RequestConfig {
   cookie: string;
 }
 
-interface RedditPageResult {
-  page: SavedPage;
-  title: string;
+interface SavedPageResult {
+  listing: RedditListing;
   status: number;
+  url: string;
 }
 
 const MAX_PAGES = 50;
@@ -57,7 +58,7 @@ export default class RedditSavesPlugin extends Plugin {
     });
     this.addCommand({
       id: 'test-reddit-connection',
-      name: 'Tester la connexion Reddit',
+      name: 'Tester le compte Reddit et la liste saved',
       callback: () => {
         void this.testConnection();
       },
@@ -105,12 +106,6 @@ export default class RedditSavesPlugin extends Plugin {
     for (const secret of secrets) {
       if (secret) message = message.split(secret).join('***');
     }
-    if (/403|forbidden/i.test(message)) {
-      return "Reddit a refusé la requête (403). Le cookie peut être rejeté, mais Reddit peut aussi bloquer la requête depuis Obsidian pour des raisons de réseau ou d'empreinte client.";
-    }
-    if (/429|too many requests/i.test(message)) {
-      return 'Reddit limite le taux de requêtes (429). Réessaie plus tard.';
-    }
     return message;
   }
 
@@ -119,59 +114,48 @@ export default class RedditSavesPlugin extends Plugin {
     return message;
   }
 
-  private async fetchPage(url: string, cookie: string): Promise<RedditPageResult> {
-    const response = await requestUrl({
-      url,
-      headers: {
-        Cookie: cookie,
-        Accept: 'text/html,application/xhtml+xml',
-      },
-    });
-    const html = response.text;
-    const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-    const title = titleMatch ? decodeEntities(stripTags(titleMatch[1])).trim() : '';
+  private async fetchJson(url: string, cookie: string, stage: string): Promise<HttpResult> {
+    const result = await requestText(url, { cookie, timeoutMs: 30000, maxRedirects: 5 });
+    validateJsonResponse(result, stage);
+    return result;
+  }
 
-    if (/^blocked$/i.test(title) || /blocked by network security/i.test(html)) {
-      throw new Error(
-        'Reddit renvoie une page « Blocked » : la requête depuis Obsidian est filtrée par Reddit. Cela ne prouve pas que ton cookie est invalide.',
-      );
-    }
-    if (response.status >= 400) {
-      throw new Error(`Reddit a répondu HTTP ${response.status}${title ? ` (${title})` : ''}.`);
-    }
-    if (html.includes('id="login_form"') || html.includes('class="login"') || /^login$/i.test(title)) {
-      throw new Error(
-        'Reddit renvoie la page de connexion : le cookie reddit_session est invalide, expiré ou mal copié.',
-      );
-    }
+  private async fetchIdentity(cookie: string) {
+    const result = await this.fetchJson(`${BASE_URL}/api/me.json`, cookie, 'Validation du compte');
+    return parseIdentity(result.body);
+  }
 
+  private async fetchSavedPage(url: string, cookie: string): Promise<SavedPageResult> {
+    const result = await this.fetchJson(url, cookie, 'Accès à la liste saved');
     return {
-      page: parseSavedPage(html, BASE_URL),
-      title,
-      status: response.status,
+      listing: parseSavedListing(result.body),
+      status: result.status,
+      url: result.url,
     };
   }
 
   async testConnection(): Promise<string> {
     try {
       const { username, cookie } = this.requestConfig();
-      const url = `${BASE_URL}/user/${encodeURIComponent(username)}/saved`;
-      const result = await this.fetchPage(url, cookie);
-      const count = result.page.posts.length;
-      const pagination = result.page.nextPath ? 'page suivante détectée' : 'aucune page suivante';
-      const title = result.title || 'titre illisible';
-      if (count === 0) {
-        return this.notify(
-          `Test terminé : HTTP ${result.status}, page « ${title} », 0 post détecté, ${pagination}. Si ta liste saved n'est pas vide, le HTML retourné ne correspond pas à la liste attendue.`,
-          10000,
-        );
-      }
+      const identity = await this.fetchIdentity(cookie);
+      assertSameUser(username, identity.username);
+      const saved = await this.fetchSavedPage(savedUrl(identity.username), cookie);
+      const count = saved.listing.posts.length;
+      const listState = count === 0
+        ? 'accessible, mais aucun post sur cette page'
+        : `accessible, ${count} post(s) sur cette page`;
       return this.notify(
-        `Connexion OK : HTTP ${result.status}, page « ${title} », ${count} post(s) détecté(s), ${pagination}.`,
-        10000,
+        [
+          'Diagnostic OK :',
+          `- Compte authentifié : u/${identity.username} (correspond au réglage)`,
+          `- Liste saved : ${listState} (HTTP ${saved.status})`,
+          `- Pagination : ${saved.listing.after ? 'disponible' : 'fin de liste'}`,
+          `- URL : ${saved.url}`,
+        ].join('\n'),
+        12000,
       );
     } catch (error) {
-      return this.notify(`Test de connexion échoué : ${this.safeError(error)}`, 10000);
+      return this.notify(`Diagnostic échoué : ${this.safeError(error)}`, 12000);
     }
   }
 
@@ -196,26 +180,21 @@ export default class RedditSavesPlugin extends Plugin {
   async importSaves(): Promise<string> {
     try {
       const { username, cookie } = this.requestConfig();
+      const identity = await this.fetchIdentity(cookie);
+      assertSameUser(username, identity.username);
       const root = normalizePath(this.settings.parentFolder.trim() || 'Reddit');
       const knownIds = await this.existingIds(root);
 
       new Notice('Import Reddit en cours…');
-      let url: string | null = `${BASE_URL}/user/${encodeURIComponent(username)}/saved`;
+      let url: string | null = savedUrl(identity.username);
       let created = 0;
       let skipped = 0;
       let pageNumber = 0;
 
       while (url && pageNumber < MAX_PAGES) {
         pageNumber += 1;
-        const result = await this.fetchPage(url, cookie);
-        const parsed = result.page;
-        if (pageNumber === 1 && parsed.posts.length === 0 && !parsed.nextPath) {
-          return this.notify(
-            `Import arrêté : HTTP ${result.status}, page « ${result.title || 'titre illisible'} », aucun post détecté. Si ta liste saved n'est pas vide, utilise « Tester la connexion » dans les réglages pour identifier le problème.`,
-            10000,
-          );
-        }
-        for (const post of parsed.posts) {
+        const saved = await this.fetchSavedPage(url, cookie);
+        for (const post of saved.listing.posts) {
           if (knownIds.has(post.id)) {
             skipped += 1;
             continue;
@@ -228,14 +207,15 @@ export default class RedditSavesPlugin extends Plugin {
             skipped += 1;
           }
         }
-        url = parsed.nextPath ? absolutize(parsed.nextPath, BASE_URL) : null;
+        url = saved.listing.after ? nextSavedUrl(url, saved.listing.after) : null;
       }
 
+      const empty = created === 0 && skipped === 0 ? ' La liste saved est vide.' : '';
       return this.notify(
-        `Import Reddit terminé : ${created} note(s) créée(s), ${skipped} ignorée(s) (déjà importées).`,
+        `Import Reddit terminé pour u/${identity.username} : ${created} note(s) créée(s), ${skipped} ignorée(s) (déjà importées).${empty}`,
       );
     } catch (error) {
-      return this.notify(`Échec de l'import Reddit : ${this.safeError(error)}`, 10000);
+      return this.notify(`Échec de l'import Reddit : ${this.safeError(error)}`, 12000);
     }
   }
 
@@ -275,6 +255,19 @@ export default class RedditSavesPlugin extends Plugin {
     lines.push('---', `[Voir sur Reddit](${post.permalink})`, '');
     return lines.join('\n');
   }
+}
+
+function savedUrl(username: string): string {
+  const url = new URL(`${BASE_URL}/user/${encodeURIComponent(username)}/saved.json`);
+  url.searchParams.set('limit', '100');
+  return url.href;
+}
+
+function nextSavedUrl(current: string, after: string): string {
+  const url = new URL(current);
+  url.searchParams.set('after', after);
+  url.searchParams.set('limit', '100');
+  return url.href;
 }
 
 async function ensureFolder(app: App, path: string): Promise<void> {
