@@ -1,0 +1,10 @@
+{
+  "id": "reddit-saves-importer",
+  "name": "Reddit Saves Importer",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Importe tes posts Reddit sauvegardés en notes Obsidian, rangées par subreddit. Sans API Reddit : scraping de old.reddit.com avec ta session.",
+  "author": "Vibe Code",
+  "authorUrl": "",
+  "isDesktopOnly": true
+}
