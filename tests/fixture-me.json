@@ -1,0 +1,8 @@
+{
+  "kind": "t2",
+  "data": {
+    "name": "testuser",
+    "modhash": "dummy-modhash",
+    "id": "user1"
+  }
+}

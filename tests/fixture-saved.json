@@ -1,0 +1,52 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": "t3_def456",
+    "before": null,
+    "dist": 3,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc123",
+          "name": "t3_abc123",
+          "title": "Mon super post & astuce",
+          "subreddit": "ObsidianMD",
+          "author": "alice",
+          "score": 42,
+          "num_comments": 12,
+          "created_utc": 1714557600.0,
+          "permalink": "/r/ObsidianMD/comments/abc123/mon_super_post/",
+          "url": "https://old.reddit.com/r/ObsidianMD/comments/abc123/mon_super_post/",
+          "selftext": "Texte du post avec **Markdown** et [un lien](https://example.com).",
+          "over_18": false
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "def456",
+          "name": "t3_def456",
+          "title": "Un article intéressant",
+          "subreddit": "python",
+          "author": "bob",
+          "score": 1234,
+          "num_comments": 45,
+          "created_utc": 1717331400.0,
+          "permalink": "/r/python/comments/def456/un_article/",
+          "url": "https://example.com/article",
+          "selftext": "",
+          "over_18": true
+        }
+      },
+      {
+        "kind": "t4",
+        "data": {
+          "id": "comment999",
+          "name": "t1_comment999",
+          "body": "Commentaire sauvegardé à ignorer"
+        }
+      }
+    ]
+  }
+}
