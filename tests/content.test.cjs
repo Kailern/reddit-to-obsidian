@@ -4,6 +4,8 @@ const {
   contentBlocks,
   mediaEmbed,
   mediaExtension,
+  noteFileName,
+  hasLegacyPostIdSuffix,
 } = require('../dist/tests.cjs');
 
 const permalink = 'https://old.reddit.com/r/comics/comments/gallery1/something_is_wrong_oc/';
@@ -64,5 +66,13 @@ assert.deepStrictEqual(contentBlocks(post, false), ['[Contenu du post](https://w
 assert.strictEqual(mediaExtension(post.media[0]), 'jpg');
 assert.strictEqual(mediaExtension({ id: 'p', url: 'https://i.redd.it/image.png', mimeType: '', kind: 'image' }), 'png');
 assert.strictEqual(mediaExtension({ id: 'v', url: 'https://v.redd.it/video', mimeType: '', kind: 'video' }), 'mp4');
+
+assert.strictEqual(noteFileName('Something is wrong OC'), 'Something is wrong OC.md');
+assert.strictEqual(noteFileName('Something is wrong OC', 1), 'Something is wrong OC - 2.md');
+assert.strictEqual(noteFileName('Something is wrong OC', 2), 'Something is wrong OC - 3.md');
+assert.strictEqual(noteFileName('Titre: avec / caractères ?'), 'Titre avec caractères.md');
+assert.strictEqual(hasLegacyPostIdSuffix('Something is wrong OC - 1dxih11.md', '1dxih11'), true);
+assert.strictEqual(hasLegacyPostIdSuffix('Something is wrong OC.md', '1dxih11'), false);
+assert.strictEqual(hasLegacyPostIdSuffix('Something is wrong OC - 2.md', '1dxih11'), false);
 
 console.log('Tests contenu et médias : OK');

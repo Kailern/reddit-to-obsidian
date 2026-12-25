@@ -5,7 +5,7 @@ Plugin Obsidian **Reddit Saves Importer**.
 Importe tes **posts Reddit sauvegardés** en notes Obsidian, rangées ainsi :
 
 ```
-<dossier parent paramétrable>/<subreddit>/<titre nettoyé> - <id reddit>.md
+<dossier parent paramétrable>/<subreddit>/<titre nettoyé>.md
 <dossier parent paramétrable>/<subreddit>/assets/<id reddit>/<médias>
 ```
 
@@ -23,6 +23,8 @@ Les notes contiennent le **texte Markdown des posts**, les **images et GIF des g
 - Téléchargement local des images, GIF et vidéos MP4 directes depuis les domaines `redd.it`.
 - Embeds Markdown locaux du type `![](assets/<post-id>/<media>.jpg)`.
 - Complétion des anciennes notes avec le texte ou les médias manquants, sans doublon et sans modifier les notes qui ne portent pas le marqueur du plugin.
+- Noms de notes sans ID Reddit : `<titre>.md`, avec suffixe `- 2`, `- 3`, etc. uniquement en cas de collision de titre. L'ID reste dans le frontmatter `reddit_id` et sert à la dédup.
+- Nettoyage des anciens noms ` - <reddit_id>.md` via `fileManager.renameFile`, qui met à jour les liens Obsidian, uniquement pour les notes générées par le plugin.
 - Pagination automatique (`limit=100`, jusqu'à 50 pages par import).
 - Client HTTP desktop avec cookie explicite, URL finale et redirections contrôlées. Le cookie n'est jamais envoyé vers une autre origine.
 - Compteur de médias téléchargés et en échec à la fin de l'import.
@@ -86,7 +88,7 @@ Ne colle jamais ton cookie dans une issue, une PR ou un chat. Les messages d'err
 - Au ré-import, un média déjà présent dans le vault n'est pas retéléchargé et un embed déjà présent dans la note n'est pas dupliqué.
 - Seuls les hôtes `redd.it` et leurs sous-domaines sont téléchargés automatiquement. Un média externe reste incorporé par son URL distante et son échec de téléchargement local est compté.
 - Les downloads sont limités à 50 Mo par fichier. Les vidéos DASH/HLS sans MP4 direct ne sont pas fusionnées.
-- Une note existante n'est modifiée que si elle contient le marqueur `[Voir sur Reddit](<permalink>)` correspondant au post.
+- Une note existante n'est modifiée que si elle contient le marqueur `[Voir sur Reddit](<permalink>)` correspondant au post. Son renommage exige en plus l'ancien suffixe ` - <reddit_id>.md` et la présence d'`imported_at` dans le frontmatter.
 
 ## Sécurité et limites (à lire)
 
