@@ -39,7 +39,7 @@ Active le plugin dans **Réglages → Plugins communautaires**.
 1. **Nom d'utilisateur Reddit** : ton pseudo, sans `/u/`.
 2. **Cookie de session Reddit** : connecte-toi sur `old.reddit.com`, ouvre les outils de développement (F12) → **Stockage/Application → Cookies → old.reddit.com**, copie la valeur de `reddit_session` (et `token` si présent), colle sous la forme `reddit_session=VALEUR; token=VALEUR`.
 3. **Dossier parent** : `Reddit` par défaut, modifiable.
-4. Options : utiliser `old.reddit.com` (recommandé), inclure le texte des posts.
+4. Option : inclure ou non le texte des posts dans les notes.
 
 ## Sécurité et limites (à lire)
 

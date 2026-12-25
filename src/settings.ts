@@ -56,16 +56,6 @@ export class RedditSavesSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Utiliser old.reddit.com')
-      .setDesc('Recommandé : le HTML y est beaucoup plus simple et stable à parser.')
-      .addToggle((t) =>
-        t.setValue(this.plugin.settings.useOldReddit).onChange(async (v) => {
-          this.plugin.settings.useOldReddit = v;
-          await this.plugin.saveSettings();
-        }),
-      );
-
-    new Setting(containerEl)
       .setName('Inclure le texte des posts')
       .setDesc('Sinon, seule une note avec les métadonnées et les liens est créée.')
       .addToggle((t) =>

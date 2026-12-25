@@ -7,7 +7,6 @@ export interface RedditSavesSettings {
   username: string;
   cookie: string;
   parentFolder: string;
-  useOldReddit: boolean;
   includeSelftext: boolean;
 }
 
@@ -15,11 +14,11 @@ export const DEFAULT_SETTINGS: RedditSavesSettings = {
   username: '',
   cookie: '',
   parentFolder: 'Reddit',
-  useOldReddit: true,
   includeSelftext: true,
 };
 
 const MAX_PAGES = 50;
+const BASE_URL = 'https://old.reddit.com';
 
 export default class RedditSavesPlugin extends Plugin {
   settings: RedditSavesSettings = DEFAULT_SETTINGS;
@@ -46,10 +45,6 @@ export default class RedditSavesPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
-  }
-
-  private baseUrl(): string {
-    return this.settings.useOldReddit ? 'https://old.reddit.com' : 'https://www.reddit.com';
   }
 
   private async existingIds(root: string): Promise<Set<string>> {
@@ -82,7 +77,7 @@ export default class RedditSavesPlugin extends Plugin {
       return;
     }
     const root = normalizePath(s.parentFolder.trim() || 'Reddit');
-    const base = this.baseUrl();
+    const base = BASE_URL;
     const knownIds = await this.existingIds(root);
 
     new Notice('Import Reddit en cours…');
