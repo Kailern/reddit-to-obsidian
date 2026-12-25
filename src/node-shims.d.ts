@@ -1,5 +1,6 @@
 declare module 'node:buffer' {
   export class Buffer {
+    readonly [index: number]: number;
     static from(data: Buffer | string): Buffer;
     static concat(chunks: readonly Buffer[]): Buffer;
     readonly length: number;

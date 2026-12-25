@@ -1,5 +1,14 @@
 import { absolutize, decodeEntities, htmlToMarkdown, stripTags } from './utils';
 
+export interface RedditMedia {
+  id: string;
+  url: string;
+  mimeType: string;
+  kind: 'image' | 'gif' | 'video';
+  caption?: string;
+  localPath?: string;
+}
+
 export interface RedditPost {
   id: string;
   title: string;
@@ -12,6 +21,8 @@ export interface RedditPost {
   contentUrl: string;
   selftext: string;
   over18: boolean;
+  isSelf?: boolean;
+  media?: RedditMedia[];
 }
 
 export interface SavedPage {
