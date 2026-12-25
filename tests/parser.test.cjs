@@ -8,6 +8,8 @@ const {
   sanitizeFileName,
   sanitizeFolderName,
   absolutize,
+  extractCookieValue,
+  buildRedditCookieHeader,
 } = require('../dist/tests.cjs');
 
 const html = fs.readFileSync(path.join(__dirname, 'fixture-saved.html'), 'utf8');
@@ -58,5 +60,13 @@ assert.strictEqual(sanitizeFileName('   '), 'sans-titre');
 assert.strictEqual(sanitizeFolderName('r/ObsidianMD'), 'r-ObsidianMD');
 assert.strictEqual(absolutize('/r/test/comments/x1/', 'https://old.reddit.com'), 'https://old.reddit.com/r/test/comments/x1/');
 assert.strictEqual(absolutize('https://example.com/a', 'https://old.reddit.com'), 'https://example.com/a');
+assert.strictEqual(extractCookieValue('reddit_session=abc; token=def', 'reddit_session'), 'abc');
+assert.strictEqual(extractCookieValue('token=def; reddit_session=abc', 'reddit_session'), 'abc');
+assert.strictEqual(buildRedditCookieHeader('abc'), 'reddit_session=abc');
+assert.strictEqual(buildRedditCookieHeader('reddit_session=abc; token=def'), 'reddit_session=abc');
+assert.strictEqual(buildRedditCookieHeader('abc=='), 'reddit_session=abc==');
+assert.throws(() => buildRedditCookieHeader(''), /reddit_session/);
+assert.throws(() => buildRedditCookieHeader('abc; token=def'), /une seule valeur/);
+assert.throws(() => buildRedditCookieHeader('token=def'), /pas un autre cookie/);
 
 console.log('Tous les tests passent.');
