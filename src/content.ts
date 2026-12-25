@@ -1,4 +1,14 @@
 import type { RedditMedia, RedditPost } from './parser';
+import { sanitizeFileName } from './utils';
+
+export function noteFileName(title: string, collision = 0): string {
+  const suffix = collision > 0 ? ` - ${collision + 1}` : '';
+  return `${sanitizeFileName(title)}${suffix}.md`;
+}
+
+export function hasLegacyPostIdSuffix(fileName: string, postId: string): boolean {
+  return fileName.endsWith(` - ${postId}.md`);
+}
 
 export function contentBlocks(post: RedditPost, includeContent: boolean): string[] {
   const blocks: string[] = [];

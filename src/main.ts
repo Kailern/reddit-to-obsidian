@@ -1,14 +1,13 @@
 import { App, Notice, Plugin, TFile, TFolder, normalizePath } from 'obsidian';
 import { requestBinary, requestText } from './http';
 import type { HttpResult } from './http';
-import { appendMissingContent, contentBlocks, mediaExtension } from './content';
+import { appendMissingContent, contentBlocks, hasLegacyPostIdSuffix, mediaExtension, noteFileName } from './content';
 import { assertSameUser, validateJsonResponse } from './diagnostics';
 import type { RedditMedia, RedditPost } from './parser';
 import { parseIdentity, parseSavedListing, RedditListing } from './redditJson';
 import {
   buildRedditCookieHeader,
   extractCookieValue,
-  sanitizeFileName,
   sanitizeFolderName,
 } from './utils';
 import { RedditSavesSettingTab } from './settings';
@@ -40,6 +39,7 @@ interface SavedPageResult {
 
 interface ImportStats {
   updated: number;
+  renamed: number;
   mediaDownloaded: number;
   mediaFailed: number;
   mediaErrors: string[];
@@ -199,7 +199,7 @@ export default class RedditSavesPlugin extends Plugin {
       const root = normalizePath(this.settings.parentFolder.trim() || 'Reddit');
       const existingNotes = await this.existingNotes(root);
       const knownIds = new Set(existingNotes.keys());
-      const stats: ImportStats = { updated: 0, mediaDownloaded: 0, mediaFailed: 0, mediaErrors: [] };
+      const stats: ImportStats = { updated: 0, renamed: 0, mediaDownloaded: 0, mediaFailed: 0, mediaErrors: [] };
 
       new Notice('Import Reddit en cours…');
       let url: string | null = savedUrl(identity.username);
@@ -216,7 +216,9 @@ export default class RedditSavesPlugin extends Plugin {
             const existing = existingNotes.get(post.id);
             if (existing) {
               const prepared = await this.preparePost(post, root, stats);
-              if (await this.completeExistingNote(existing, prepared)) stats.updated += 1;
+              const cleaned = await this.cleanExistingNoteName(existing, post);
+              if (cleaned.renamed) stats.renamed += 1;
+              if (await this.completeExistingNote(cleaned.file, prepared)) stats.updated += 1;
             }
             continue;
           }
@@ -232,12 +234,13 @@ export default class RedditSavesPlugin extends Plugin {
 
       const empty = created === 0 && skipped === 0 && stats.updated === 0 ? ' La liste saved est vide.' : '';
       const updates = stats.updated ? ` ${stats.updated} note(s) existante(s) complétée(s).` : '';
+      const renames = stats.renamed ? ` ${stats.renamed} note(s) renommée(s) sans ID.` : '';
       const media = stats.mediaDownloaded || stats.mediaFailed
         ? ` Médias : ${stats.mediaDownloaded} téléchargé(s), ${stats.mediaFailed} échec(s).`
         : '';
       const mediaError = stats.mediaErrors.length ? ` Premier échec média : ${stats.mediaErrors[0]}` : '';
       return this.notify(
-        `Import Reddit terminé pour u/${identity.username} : ${created} note(s) créée(s), ${skipped} ignorée(s).${updates}${media}${empty}${mediaError}`,
+        `Import Reddit terminé pour u/${identity.username} : ${created} note(s) créée(s), ${skipped} ignorée(s).${renames}${updates}${media}${empty}${mediaError}`,
         12000,
       );
     } catch (error) {
@@ -299,6 +302,33 @@ export default class RedditSavesPlugin extends Plugin {
     }
   }
 
+  private async cleanExistingNoteName(
+    file: TFile,
+    post: RedditPost,
+  ): Promise<{ file: TFile; renamed: boolean }> {
+    if (!hasLegacyPostIdSuffix(file.name, post.id)) return { file, renamed: false };
+    const content = await this.app.vault.read(file);
+    if (!content.includes('imported_at:') || !content.includes(`[Voir sur Reddit](${post.permalink})`)) {
+      return { file, renamed: false };
+    }
+
+    const prefix = file.path.slice(0, -file.name.length);
+    for (let collision = 0; ; collision += 1) {
+      const candidate = normalizePath(`${prefix}${noteFileName(post.title, collision)}`);
+      if (candidate === file.path) return { file, renamed: false };
+      const existing = this.app.vault.getAbstractFileByPath(candidate);
+      if (!existing) {
+        await this.app.fileManager.renameFile(file, candidate);
+        const renamed = this.app.vault.getAbstractFileByPath(candidate);
+        return { file: renamed instanceof TFile ? renamed : file, renamed: true };
+      }
+      if (existing instanceof TFile) {
+        const id = this.app.metadataCache.getCache(existing.path)?.frontmatter?.reddit_id;
+        if (id === post.id) return { file, renamed: false };
+      }
+    }
+  }
+
   private async completeExistingNote(file: TFile, post: RedditPost): Promise<boolean> {
     const content = await this.app.vault.read(file);
     const updated = appendMissingContent(content, post, this.settings.includeSelftext);
@@ -310,11 +340,19 @@ export default class RedditSavesPlugin extends Plugin {
   private async savePost(post: RedditPost, root: string): Promise<boolean> {
     const folderPath = normalizePath(`${root}/${sanitizeFolderName(post.subreddit)}`);
     await ensureFolder(this.app, folderPath);
-    const fileName = `${sanitizeFileName(post.title)} - ${post.id}.md`;
-    const path = normalizePath(`${folderPath}/${fileName}`);
-    if (this.app.vault.getAbstractFileByPath(path)) return false;
-    await this.app.vault.create(path, this.buildNote(post));
-    return true;
+
+    for (let collision = 0; ; collision += 1) {
+      const path = normalizePath(`${folderPath}/${noteFileName(post.title, collision)}`);
+      const existing = this.app.vault.getAbstractFileByPath(path);
+      if (!existing) {
+        await this.app.vault.create(path, this.buildNote(post));
+        return true;
+      }
+      if (existing instanceof TFile) {
+        const id = this.app.metadataCache.getCache(existing.path)?.frontmatter?.reddit_id;
+        if (id === post.id) return false;
+      }
+    }
   }
 
   private buildNote(post: RedditPost): string {
