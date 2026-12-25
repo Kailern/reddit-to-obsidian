@@ -1,5 +1,35 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
+import type { TextComponent } from 'obsidian';
 import type RedditSavesPlugin from './main';
+
+interface SecretSettingOptions {
+  name: string;
+  description: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => Promise<void>;
+}
+
+function addSecretSetting(containerEl: HTMLElement, options: SecretSettingOptions): void {
+  const setting = new Setting(containerEl).setName(options.name).setDesc(options.description);
+  let text!: TextComponent;
+  setting.addText((t) => {
+    text = t;
+    t.inputEl.type = 'password';
+    t.setPlaceholder(options.placeholder).setValue(options.value).onChange(options.onChange);
+  });
+  setting.addExtraButton((button) => {
+    button
+      .setIcon('eye')
+      .setTooltip('Afficher la valeur')
+      .onClick(() => {
+        const show = text.inputEl.type === 'password';
+        text.inputEl.type = show ? 'text' : 'password';
+        button.setIcon(show ? 'eye-off' : 'eye');
+        button.setTooltip(show ? 'Masquer la valeur' : 'Afficher la valeur');
+      });
+  });
+}
 
 export class RedditSavesSettingTab extends PluginSettingTab {
   plugin: RedditSavesPlugin;
@@ -27,20 +57,17 @@ export class RedditSavesSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl)
-      .setName('Cookie de session Reddit')
-      .setDesc(
-        "Valeur complète de l'en-tête Cookie (ex. reddit_session=...; token=...). Stockée EN CLAIR dans data.json : vault personnel uniquement, ne partage pas ce vault.",
-      )
-      .addText((t) => {
-        t.inputEl.type = 'password';
-        t.setPlaceholder('reddit_session=...; token=...')
-          .setValue(this.plugin.settings.cookie)
-          .onChange(async (v) => {
-            this.plugin.settings.cookie = v.trim();
-            await this.plugin.saveSettings();
-          });
-      });
+    addSecretSetting(containerEl, {
+      name: 'Valeur du cookie reddit_session',
+      description:
+        "Colle uniquement la valeur, sans écrire `reddit_session=`. Le bouton œil permet de la vérifier. Stockée EN CLAIR dans data.json : vault personnel uniquement.",
+      placeholder: 'Valeur de reddit_session',
+      value: this.plugin.settings.redditSession,
+      onChange: async (value) => {
+        this.plugin.settings.redditSession = value.trim();
+        await this.plugin.saveSettings();
+      },
+    });
 
     new Setting(containerEl)
       .setName('Dossier parent')
@@ -65,26 +92,46 @@ export class RedditSavesSettingTab extends PluginSettingTab {
         }),
       );
 
-    new Setting(containerEl).setName('Importer maintenant').addButton((b) =>
-      b
-        .setButtonText("Lancer l'import")
-        .setCta()
-        .onClick(() => {
-          void this.plugin.importSaves();
+    const statusEl = containerEl.createEl('p', {
+      text: 'Commence par tester la connexion : aucun post ne sera créé pendant ce test.',
+    });
+    statusEl.style.whiteSpace = 'pre-wrap';
+    const run = async (pending: string, action: () => Promise<string>): Promise<void> => {
+      statusEl.textContent = pending;
+      const message = await action();
+      statusEl.textContent = message;
+    };
+
+    new Setting(containerEl)
+      .setName('Diagnostic et import')
+      .addButton((button) =>
+        button.setButtonText('Tester la connexion').onClick(() => {
+          void run('Test de connexion en cours…', () => this.plugin.testConnection());
         }),
-    );
+      )
+      .addButton((button) =>
+        button
+          .setButtonText("Lancer l'import")
+          .setCta()
+          .onClick(() => {
+            void run('Import en cours…', () => this.plugin.importSaves());
+          }),
+      );
 
     const help = containerEl.createDiv();
-    help.createEl('h3', { text: 'Obtenir ton cookie de session' });
+    help.createEl('h3', { text: 'Obtenir la valeur de reddit_session' });
     help.createEl('ol', {}).innerHTML = [
       'Connecte-toi sur <b>old.reddit.com</b> dans ton navigateur.',
-      'Ouvre les outils de développement (F12) → onglet <b>Stockage</b> (Firefox) ou <b>Application</b> (Chrome) → <b>Cookies</b> → <b>old.reddit.com</b>.',
-      'Copie la <b>valeur</b> du cookie <b>reddit_session</b> (ainsi que <b>token</b> si présent).',
-      "Colle-les dans le champ ci-dessus sous la forme <code>reddit_session=VALEUR; token=VALEUR</code>.",
-      "Le cookie expire à la déconnexion : si l'import échoue avec une page de connexion, recopiez-en un nouveau.",
+      'Ouvre les outils de développement (F12) → <b>Stockage</b> (Firefox) ou <b>Application</b> (Chrome) → <b>Cookies</b> → <b>old.reddit.com</b>.',
+      'Dans la ligne <b>reddit_session</b>, copie uniquement la <b>valeur</b> du cookie.',
+      'Colle cette valeur dans le champ ci-dessus et utilise le bouton œil pour la vérifier.',
+      'Clique sur <b>Tester la connexion</b> : tu dois voir des posts détectés avant de lancer un import.',
     ].join('');
     help.createEl('p', {
-      text: 'Limites connues : Reddit ne liste que les ~1000 derniers saves, le scraping peut casser si Reddit change son HTML, et les requêtes automatisées peuvent être bloquées. Usage personnel uniquement, à tes risques.',
+      text: "Le plugin construit lui-même le header Cookie. Les cookies token et token_v2 ne sont pas nécessaires pour lire les saves. Reddit peut néanmoins bloquer les requêtes depuis Obsidian ; dans ce cas, le diagnostic l'indiquera séparément d'un cookie expiré.",
+    });
+    help.createEl('p', {
+      text: 'Limites connues : Reddit ne liste que les ~1000 derniers saves, le scraping peut casser si Reddit change son HTML. Usage personnel uniquement, à tes risques.',
     });
   }
 }

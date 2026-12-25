@@ -57,3 +57,22 @@ export function sanitizeFolderName(name: string): string {
   const cleaned = name.replace(/[\\/:*?"<>|#^[\]]/g, '-').replace(/\s+/g, ' ').trim();
   return cleaned || 'inconnu';
 }
+
+export function extractCookieValue(input: string, name: string): string {
+  const match = input.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`, 'i'));
+  return (match ? match[1] : input).trim();
+}
+
+export function buildRedditCookieHeader(input: string): string {
+  const session = extractCookieValue(input, 'reddit_session');
+  if (!session) {
+    throw new Error('Colle la valeur du cookie reddit_session dans les réglages du plugin.');
+  }
+  if (/[;\r\n]/.test(session)) {
+    throw new Error('Le champ reddit_session doit contenir une seule valeur, sans autre cookie ni saut de ligne.');
+  }
+  if (/^(?:token|token_v2|loid|session_tracker|edgebucket)=/i.test(session)) {
+    throw new Error('Ce champ attend la valeur de reddit_session, pas un autre cookie.');
+  }
+  return `reddit_session=${session}`;
+}
